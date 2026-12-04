@@ -1,158 +1,222 @@
-import { createReadStream } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { DomainError } from '../domain/errors.js';
 import { Router } from './router.js';
 
-const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
-const CONTENT_TYPES = {
-  '.css': 'text/css; charset=utf-8',
+const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
-  '.ico': 'image/x-icon',
-  '.jpeg': 'image/jpeg',
-  '.jpg': 'image/jpeg',
-  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
-  '.webp': 'image/webp',
 };
 
-// The one place where an error code becomes an HTTP status.
-// Any DomainError code not listed here is a 400.
-const STATUS_BY_CODE = {
-  VALIDATION: 400,
-  INVALID_JSON: 400,
-  INVALID_PATH: 400,
-  UNAUTHENTICATED: 401,
-  INVALID_CREDENTIALS: 401,
-  PAYMENT_DECLINED: 402,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  EMAIL_TAKEN: 409,
-  SOLD_OUT: 409,
-  INVALID_STATE: 409,
-  INVALID_TRANSITION: 409,
-};
-
-function sendJson(response, status, body) {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
-  response.end(JSON.stringify(body));
+function sendJson(res, statusCode, payload) {
+  if (res.headersSent || res.writableEnded) return;
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
 }
 
-function sendError(response, status, code, message) {
-  sendJson(response, status, { error: { code, message } });
+function sendError(res, statusCode, code, message) {
+  sendJson(res, statusCode, {
+    error: {
+      code,
+      message,
+    },
+  });
 }
 
-async function readJsonBody(request) {
-  const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
-  if (contentType !== 'application/json') return undefined;
-
-  let text = '';
-  for await (const chunk of request) text += chunk;
-  if (!text) return undefined;
-
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new DomainError('INVALID_JSON', 'Request body must contain valid JSON');
+function mapDomainErrorStatus(code) {
+  switch (code) {
+    case 'UNAUTHENTICATED':
+    case 'INVALID_CREDENTIALS':
+      return 401;
+    case 'PAYMENT_DECLINED':
+      return 402;
+    case 'FORBIDDEN':
+      return 403;
+    case 'NOT_FOUND':
+      return 404;
+    case 'INVALID_TRANSITION':
+    case 'INVALID_STATE':
+    case 'SOLD_OUT':
+    case 'EMAIL_TAKEN':
+      return 409;
+    case 'VALIDATION':
+    case 'NOT_SOLD_OUT':
+    default:
+      return 400;
   }
 }
 
-async function servePublicFile(response, pathname, publicDirectory, method) {
+async function readJsonBody(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (raw === '') return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new DomainError('INVALID_JSON', 'Request body must be valid JSON');
+  }
+}
+
+function isWithinRoot(rootDir, candidatePath) {
+  const rel = path.relative(rootDir, candidatePath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+async function resolveStaticFile(resolvedRoot, relativePath) {
+  const candidate = path.resolve(resolvedRoot, relativePath);
+  if (!isWithinRoot(resolvedRoot, candidate)) {
+    return null;
+  }
+
+  try {
+    const stat = await fs.stat(candidate);
+    if (stat.isFile()) {
+      return { filePath: candidate, stat };
+    }
+  } catch (err) {
+    if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) {
+      throw err;
+    }
+  }
+
+  if (!path.extname(candidate)) {
+    const htmlCandidate = `${candidate}.html`;
+    if (!isWithinRoot(resolvedRoot, htmlCandidate)) {
+      return null;
+    }
+    try {
+      const htmlStat = await fs.stat(htmlCandidate);
+      if (htmlStat.isFile()) {
+        return { filePath: htmlCandidate, stat: htmlStat };
+      }
+    } catch (err) {
+      if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) {
+        throw err;
+      }
+    }
+  }
+
+  return null;
+}
+
+async function tryServeStatic(req, res, publicDir, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return false;
+  }
+
   let decodedPath;
   try {
     decodedPath = decodeURIComponent(pathname);
   } catch {
-    sendError(response, 400, 'INVALID_PATH', 'The request path is invalid');
-    return;
+    sendError(res, 404, 'NOT_FOUND', 'File not found');
+    return true;
   }
 
-  const root = resolve(publicDirectory);
-  // "/" is index.html, and a path with no extension is an .html page: /docs -> docs.html.
-  const filePath = decodedPath === '/' ? '/index.html' : extname(decodedPath) ? decodedPath : `${decodedPath}.html`;
-  const requestedPath = resolve(root, `.${filePath}`);
-  const relativePath = relative(root, requestedPath);
-  if (isAbsolute(relativePath) || relativePath === '..' || relativePath.startsWith(`..${sep}`)) {
-    sendError(response, 404, 'NOT_FOUND', 'File not found');
-    return;
+  if (decodedPath.includes('\0')) {
+    sendError(res, 404, 'NOT_FOUND', 'File not found');
+    return true;
   }
 
-  try {
-    const [realRoot, realFile] = await Promise.all([realpath(root), realpath(requestedPath)]);
-    const actualRelativePath = relative(realRoot, realFile);
-    if (
-      isAbsolute(actualRelativePath) ||
-      actualRelativePath === '..' ||
-      actualRelativePath.startsWith(`..${sep}`)
-    ) {
-      sendError(response, 404, 'NOT_FOUND', 'File not found');
-      return;
-    }
+  const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const resolvedRoot = path.resolve(publicDir);
+  const resolved = await resolveStaticFile(resolvedRoot, relativePath);
 
-    const fileStats = await stat(realFile);
-    if (!fileStats.isFile()) {
-      sendError(response, 404, 'NOT_FOUND', 'File not found');
-      return;
-    }
-    response.writeHead(200, {
-      'content-length': fileStats.size,
-      'content-type': CONTENT_TYPES[extname(realFile).toLowerCase()] ?? 'application/octet-stream',
-    });
-    if (method === 'HEAD') {
-      response.end();
-      return;
-    }
-    const stream = createReadStream(realFile);
-    stream.on('error', () => {
-      if (response.headersSent) response.destroy();
-      else sendError(response, 500, 'INTERNAL_ERROR', 'An unexpected error occurred');
-    });
-    stream.pipe(response);
-  } catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
-      sendError(response, 404, 'NOT_FOUND', 'File not found');
-      return;
-    }
-    throw error;
+  if (!resolved) {
+    return false;
   }
+
+  const ext = path.extname(resolved.filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': resolved.stat.size,
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  const content = await fs.readFile(resolved.filePath);
+  res.end(content);
+  return true;
 }
 
-export function createAppServer({ router = new Router(), publicDirectory = DEFAULT_PUBLIC_DIRECTORY } = {}) {
-  if (!router.match('GET', '/health')) {
-    router.get('/health', () => ({ status: 200, body: { status: 'ok' } }));
-  }
+export function createApp({ router = new Router(), publicDir = path.resolve('public') } = {}) {
+  router.get('/health', async () => ({ status: 200, body: { status: 'ok' } }));
 
-  return createServer(async (request, response) => {
+  return http.createServer(async (req, res) => {
     try {
-      const url = new URL(request.url, 'http://localhost');
-      const route = router.match(request.method ?? 'GET', url.pathname);
-      const body = await readJsonBody(request);
+      const parsedUrl = new URL(req.url || '/', 'http://localhost');
+      const pathname = parsedUrl.pathname;
 
-      if (route) {
-        const query = Object.fromEntries(url.searchParams);
-        const result = await route.handler({ request, params: route.params, query, body });
-        sendJson(response, result?.status ?? 200, result?.body ?? result ?? null);
-      } else if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-        sendError(response, 404, 'NOT_FOUND', 'API route not found');
-      } else if (request.method === 'GET' || request.method === 'HEAD') {
-        await servePublicFile(response, url.pathname, publicDirectory, request.method);
-      } else {
-        sendError(response, 404, 'NOT_FOUND', 'Route not found');
-      }
-    } catch (error) {
-      if (response.headersSent) {
-        response.destroy(error);
+      const matched = router.match(req.method || 'GET', pathname);
+      if (matched) {
+        const hasBodyMethod = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH';
+        const body = hasBodyMethod ? await readJsonBody(req) : undefined;
+        const query = Object.fromEntries(parsedUrl.searchParams.entries());
+
+        const outcome = await matched.handler({
+          req,
+          request: req,
+          res,
+          params: matched.params,
+          query,
+          body,
+        });
+
+        if (outcome && typeof outcome === 'object' && !res.headersSent && !res.writableEnded) {
+          const statusCode = outcome.status ?? 200;
+          if (outcome.body !== undefined) {
+            sendJson(res, statusCode, outcome.body);
+          } else {
+            res.writeHead(statusCode);
+            res.end();
+          }
+        }
         return;
       }
-      if (error instanceof DomainError) {
-        sendError(response, STATUS_BY_CODE[error.code] ?? 400, error.code, error.message);
+
+      if (pathname === '/api' || pathname.startsWith('/api/')) {
+        sendError(res, 404, 'NOT_FOUND', 'API route not found');
         return;
       }
-      sendError(response, 500, 'INTERNAL_ERROR', 'An unexpected error occurred');
+
+      const servedStatic = await tryServeStatic(req, res, publicDir, pathname);
+      if (servedStatic) return;
+
+      if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+        await readJsonBody(req);
+      }
+
+      sendError(res, 404, 'NOT_FOUND', 'File not found');
+    } catch (err) {
+      if (err instanceof DomainError) {
+        if (err.code === 'INVALID_JSON') {
+          sendError(res, 400, 'INVALID_JSON', err.message);
+          return;
+        }
+        sendError(res, mapDomainErrorStatus(err.code), err.code, err.message);
+        return;
+      }
+      // Never leak internal details or stack traces to clients.
+      sendError(res, 500, 'INTERNAL_ERROR', 'Internal server error');
     }
   });
 }
+
+export const createAppServer = createApp;
