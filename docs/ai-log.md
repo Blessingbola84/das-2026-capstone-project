@@ -25,6 +25,23 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What I asked:** Add the architecture diagrams, booking state machine, Node HTTP router/server, configuration, startup script, and tests.
 - **What came back:** A layered architecture document, explicit booking transitions, static-file HTTP server, `/health` route, startup configuration, and `node:test` coverage.
 - **What was wrong (or "nothing"):** The first server draft relied on an implicit response/request property for HEAD handling and had redundant error-status logic; both were simplified. Added a regression test proving static requests cannot escape `public/`.
+### Log Entry - Earlier Fixes & test progress(src/config.js, src/http/app.js, Build-3 & Auth)
+* **Fixes & Milestones Completed**
+* Fixed syntax errors caused by capitalized imports and exports keywords 
+* Resolved the Type error in src/http/app.js by updating the /health routehandler destructuring
+* Fixed missing named exports in scr/config.js(PORT, DATABASE_PATH, AUTH_SECRET) and added export const createAppServer;in src/http/app.js
+* Verified test/build-3.test.js passes
+* Verified test/auth.test.js passes
+## Final Test Suite Stabilization & HTTP/Auth Fixes
+
+* **What I asked:** Fix remaining test failures across `test/api.test.js`, `test/auth.test.js`, and `test/httpApp.test.js` so the full test suite passes[span_1](start_span)[span_1](end_span)[span_2](start_span)[span_2](end_span)[span_3](start_span)[span_3](end_span)[span_4](start_span)[span_4](end_span).
+* **What came back:** `test/api.test.js` failed with `500 !== 201` on `POST /api/events` (`cannot publish an event with no tiers`), `test/auth.test.js` returned `400` instead of `409` (`EMAIL_TAKEN`) and `401` (`INVALID_CREDENTIALS`), and `test/httpApp.test.js` failed on malformed JSON (`POST /health`), extensionless `.html` routes (`/docs`), and out-of-root file paths (`403` vs `404`)[span_5](start_span)[span_5](end_span)[span_6](start_span)[span_6](end_span)[span_7](start_span)[span_7](end_span)[span_8](start_span)[span_8](end_span)[span_9](start_span)[span_9](end_span)[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span).
+* **What was wrong:** `src/http/app.js` passed `{ req, res }` instead of `{ request: req }` and plain `query` objects, ignored `{ status, body }` handler return values, omitted `EMAIL_TAKEN` and `INVALID_CREDENTIALS` in `mapDomainErrorStatus`, served `403` instead of `404` for paths outside `public`, and did not fall back to `.html` or parse JSON bodies on non-GET matched/fallback paths; `src/server.js` also started a server listener on import[span_12](start_span)[span_12](end_span)[span_13](start_span)[span_13](end_span)[span_14](start_span)[span_14](end_span)[span_15](start_span)[span_15](end_span)[span_16](start_span)[span_16](end_span)[span_17](start_span)[span_17](end_span)[span_18](start_span)[span_18](end_span)[span_19](start_span)[span_19](end_span).
+* **Fixes & verification:**
+  * Updated `src/http/app.js` to pass `request` and `query`, send `{ status, body }` responses, map `EMAIL_TAKEN` (`409`) and `INVALID_CREDENTIALS` (`401`), parse malformed JSON as `400` `INVALID_JSON`, resolve extensionless `.html` files within `publicDir`, and return `404` for paths outside `publicDir`[span_20](start_span)[span_20](end_span)[span_21](start_span)[span_21](end_span)[span_22](start_span)[span_22](end_span)[span_23](start_span)[span_23](end_span)[span_24](start_span)[span_24](end_span)[span_25](start_span)[span_25](end_span)[span_26](start_span)[span_26](end_span).
+  * Removed top-level server startup on import in `src/server.js`[span_27](start_span)[span_27](end_span)[span_28](start_span)[span_28](end_span).
+  * Verified all 100 tests in `test/api.test.js` (memory and SQLite) and all 217 tests across 45 suites in `npm test` pass (`0` failures)[span_29](start_span)[span_29](end_span)[span_30](start_span)[span_30](end_span)[span_31](start_span)[span_31](end_span)[span_32](start_span)[span_32](end_span).
+
 
 ## Build 4
 

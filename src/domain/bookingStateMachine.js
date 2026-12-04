@@ -17,12 +17,18 @@ export const BOOKING_TRANSITIONS = Object.freeze({
 });
 
 export function canTransition(from, to) {
-  return Object.hasOwn(BOOKING_TRANSITIONS, from) && BOOKING_TRANSITIONS[from].includes(to);
+  return (
+    Object.hasOwn(BOOKING_TRANSITIONS, from) &&
+    BOOKING_TRANSITIONS[from].includes(to)
+  );
 }
 
 export function assertTransition(from, to) {
   if (!canTransition(from, to)) {
-    throw new DomainError('INVALID_TRANSITION', `Cannot transition booking from ${from} to ${to}`);
+    throw new DomainError(
+      'INVALID_TRANSITION',
+      `Cannot transition booking from ${from} to ${to}`
+    );
   }
   return true;
 }

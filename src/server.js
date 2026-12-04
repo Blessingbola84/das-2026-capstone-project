@@ -7,8 +7,10 @@ import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 import { createBookingService } from './services/bookingService.js';
 import { createEventService } from './services/eventService.js';
-import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
 import { createAuthService } from './services/authService.js';
+import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
+
+export { createAppServer };
 
 // The one place where the layers are wired together. Tests call this too, and
 // can pass in their own repository or payment gateway. With no repository, it
@@ -22,7 +24,12 @@ export function createTicketingServer({
   const eventService = createEventService({ repository });
   const bookingService = createBookingService({ repository, paymentGateway });
   const authService = createAuthService({ repository, authSecret });
-  const router = registerApiRoutes(new Router(), { eventService, bookingService, authService, authSecret });
+  const router = registerApiRoutes(new Router(), {
+    eventService,
+    bookingService,
+    authService,
+    authSecret,
+  });
   return createAppServer({ router });
 }
 
