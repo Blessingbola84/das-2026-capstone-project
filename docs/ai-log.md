@@ -69,5 +69,11 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Why a lock variable or a second check does not work:** Checking twice still reads stale counts when concurrent requests read before any writes, narrowing the race window rather than eliminating it. An in-memory lock variable only protects a single Node process (ignoring other processes/connections) and can stay stuck if an error happens before releasing it.
 - **What was wrong (or "nothing"):** If inserting the booking fails after seats are reserved, seats must be released (`releaseSeats` in `catch`) so capacity is not leaked; verified `test/oversell.test.js` fails without the atomic guard and passes with it.
 
+## Build 6 - Concurrency Test Alignment& Framework - Free Frontend Verification
+- **Context / Goal:** Align test/oversell.test.js with the repositories and booking service interface, and verify the framework-free HTML/CSS/ES-module under public/ against build-6 flows.
+-**Issues Encountered & Fixed:**
+-test/oversell.test.js initially referenced non-existent/mismatched helpers (createEvent, createTier, bookTickets and getTierById) 
+- Updated oversell.test.js to use the current service and repossitory methods and ensured SqLite repository connections close cleanly in finally blocks; node --test test/oversell.test.js passed with zero errors
+
 
 
