@@ -6,18 +6,14 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 ## Build 2
 
 ### Prompt 1: Build 2 prompt (docs/build-2.md)
-- **What I asked:** Explained the Build 1 capstone setup, how to run the demo and benchmark, how to double 'BOOKINGS' to test lookup scaling, and how to record an entry in 'docs/ai-log.md'.
-- **What came back:**Instructions to run 'npm run demo'. run 'npm run benchmark',double 'BOOKINGS' in 'scripts/benchmark-lookup.js' and re-run to observe 'Array.find' vs. 'Map.get', read the domain modules in order, and log the four required prompt/ review in ''docs/ai-log.md'.
-- **What was wrong (or "nothing"):**the first trial gave me an error message because i failed to set the repository through the right directory pathway, i had  to reset my terminal using the 'cd das-2026-capstone-project-main'
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
 
 ### Prompt 2:
-- **What I asked:**How to implement event search, filtering, and a stablemerge sort comparator, plus automated tests using 'node:test' for Build 2.
-- **What came back:**Guidance on pure functions, comparators, stability, user stories/acceptance criteria, and running tests with Node's built-in test runner.
-- **What was wrong (or "nothing"):**Nothing
-### prompt 3: Fixing s05 maxPriceCents validation and duplicate search file
-- **What i asked:**How to fix the failing s05 test (maxPricecents:2.5 missing a VALIDATION error) in `test/build2-acceptance.js and cleanup duplicate search files.
-- **What came back:** Guidance to add a whole-number (Number.isInteger) check throwing a VALIDATION error for maxPriceCents, check which file the tests imported , and consolidate into a single canonical search modulein src/domain/.
-- **What was wrong (or nothing):** An earlier response claimed all tests passed while s05 stil failed, and edits initially went into the wrong/duplicate file(eventsearch.js vs eventsearches.js) before consolidating and re-running npm test. verified with npm test(test 214, pas 214, fail 0).
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
 
 ## Build 3
 
@@ -25,13 +21,8 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What I asked:** Add the architecture diagrams, booking state machine, Node HTTP router/server, configuration, startup script, and tests.
 - **What came back:** A layered architecture document, explicit booking transitions, static-file HTTP server, `/health` route, startup configuration, and `node:test` coverage.
 - **What was wrong (or "nothing"):** The first server draft relied on an implicit response/request property for HEAD handling and had redundant error-status logic; both were simplified. Added a regression test proving static requests cannot escape `public/`.
-### Log Entry - Earlier Fixes & test progress(src/config.js, src/http/app.js, Build-3 & Auth)
-* **Fixes & Milestones Completed**
-* Fixed syntax errors caused by capitalized imports and exports keywords 
-* Resolved the Type error in src/http/app.js by updating the /health routehandler destructuring
-* Fixed missing named exports in scr/config.js(PORT, DATABASE_PATH, AUTH_SECRET) and added export const createAppServer;in src/http/app.js
-* Verified test/build-3.test.js passes
-* Verified test/auth.test.js passes
+
+
 ## Final Test Suite Stabilization & HTTP/Auth Fixes
 
 * **What I asked:** Fix remaining test failures across `test/api.test.js`, `test/auth.test.js`, and `test/httpApp.test.js` so the full test suite passes[span_1](start_span)[span_1](end_span)[span_2](start_span)[span_2](end_span)[span_3](start_span)[span_3](end_span)[span_4](start_span)[span_4](end_span).
@@ -41,7 +32,6 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
   * Updated `src/http/app.js` to pass `request` and `query`, send `{ status, body }` responses, map `EMAIL_TAKEN` (`409`) and `INVALID_CREDENTIALS` (`401`), parse malformed JSON as `400` `INVALID_JSON`, resolve extensionless `.html` files within `publicDir`, and return `404` for paths outside `publicDir`[span_20](start_span)[span_20](end_span)[span_21](start_span)[span_21](end_span)[span_22](start_span)[span_22](end_span)[span_23](start_span)[span_23](end_span)[span_24](start_span)[span_24](end_span)[span_25](start_span)[span_25](end_span)[span_26](start_span)[span_26](end_span).
   * Removed top-level server startup on import in `src/server.js`[span_27](start_span)[span_27](end_span)[span_28](start_span)[span_28](end_span).
   * Verified all 100 tests in `test/api.test.js` (memory and SQLite) and all 217 tests across 45 suites in `npm test` pass (`0` failures)[span_29](start_span)[span_29](end_span)[span_30](start_span)[span_30](end_span)[span_31](start_span)[span_31](end_span)[span_32](start_span)[span_32](end_span).
-
 
 ## Build 4
 
@@ -64,4 +54,20 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** `reserveSeats` and `releaseSeats` in both repositories, `bookingService.book` using `reserveSeats` instead of read-check-write, `cancel` using `releaseSeats`, and the oversell test. Demo before: 50 succeeded, 59 bookings for 10 seats. After: 1 succeeded, 49 `SOLD_OUT`, 10 bookings for 10 seats.
 - **Why a lock variable or a second check does not work:** A second check reads the same stale number, because every request can read before any of them writes; checking twice only makes the gap smaller, not gone. A lock variable lives in one Node process, so a second server process (or a script writing to the same database) never sees it, and a forgotten unlock after an error blocks every later booking.
 - **What was wrong (or "nothing"):** If saving the booking failed after the seat was taken, the seat stayed taken forever; added a `releaseSeats` in a `catch`. I checked that the test fails without the fix by putting the Build 4 lines back: all 4 oversell tests failed, then passed again with the fix. Known gap for Build 8: two cancel requests at the same moment could both pass the status check (refunds must release seats exactly once).
+
+## Build 5
+
+### Prompt 1: move to SQLite and reproduce the problem (docs/build-5.md)
+- **What I asked:** Add `src/db/schema.sql` and `src/db/connection.js` using `node:sqlite` (`users`, `events`, `ticket_tiers`, and `bookings` with `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, and `CHECK (sold >= 0 AND sold <= capacity)`), `src/repositories/sqlite.js` using `?` placeholders with the same methods as `memory.js`, `scripts/seed.js` (`npm run seed`) for persistence across restarts, and `scripts/oversell-demo.js` (`npm run oversell`) firing 50 bookings at the last seat using `Promise.all` without fixing overselling yet.
+- **What came back:** SQLite schema and connection helper enabling `PRAGMA foreign_keys = ON`, parameterized `sqlite.js` repository methods, seed and oversell scripts, and `seed` / `oversell` scripts in `package.json`.
+- **What was wrong (or "nothing"):** A `CHECK (sold >= 0 AND sold <= capacity)` constraint and a read-check-write flow still allow concurrent readers to see stale availability and race on writes; SQLite also requires `PRAGMA foreign_keys = ON` per connection and `users` rows must exist before inserting `events` or `bookings`.
+- **Rules I was unsure about:** Whether to auto-insert bare `user` rows for `x-user-id` before Build 7 authentication exists, and how `sqlite.js` should expose synchronous `node:sqlite` calls through async repository methods.
+
+### Prompt 2: fix it
+- **What I asked:** Reserve seats in SQLite with one atomic `UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity` and check changed rows (throwing `SOLD_OUT` when 0 rows change), explain why a lock variable or checking twice does not work, add `test/oversell.test.js` (50 simultaneous bookings for 1 seat -> 1 success and 49 `SOLD_OUT`, failing if the fix is removed), and show demo numbers before and after.
+- **What came back:** Atomic `reserveSeats` and `releaseSeats` in `src/repositories/sqlite.js`, `bookingService.js` using atomic reservation with seat release if booking creation fails, before/after output in `scripts/oversell-demo.js`, and `test/oversell.test.js`.
+- **Why a lock variable or a second check does not work:** Checking twice still reads stale counts when concurrent requests read before any writes, narrowing the race window rather than eliminating it. An in-memory lock variable only protects a single Node process (ignoring other processes/connections) and can stay stuck if an error happens before releasing it.
+- **What was wrong (or "nothing"):** If inserting the booking fails after seats are reserved, seats must be released (`releaseSeats` in `catch`) so capacity is not leaked; verified `test/oversell.test.js` fails without the atomic guard and passes with it.
+
+
 
