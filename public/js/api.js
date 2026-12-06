@@ -1,105 +1,157 @@
-// The API seam. Pages call only these functions and never call fetch.
-// For now they read from mockData.js and return the same shapes as the real API
-// (docs/api-examples.md). In Build 7 this ONE file switches to fetch('/api/...').
+import { clearSession, getToken, setCurrentUser } from './session.js';
 
-import { mockEvents } from './mockData.js';
-
-const DELAY_MS = 300;          // pretend network time, so pages need a loading state
-const HOLD_SECONDS = 10 * 60;  // how long a pending booking holds its seats (mock only)
-const SUCCESS_TOKEN = 'tok_success';
-
-// A working copy, so bookings change what the pages see.
-const events = structuredClone(mockEvents);
-const bookings = new Map();
-let bookingCounter = 0;
-
-function wait() {
-  return new Promise((resolve) => setTimeout(resolve, DELAY_MS));
+function createApiError(status, code, message) {
+  const err = new Error(message || 'Request failed');
+  err.status = status;
+  err.code = code || 'REQUEST_FAILED';
+  return err;
 }
 
-// Same shape as the real error body: { code, message }, plus the HTTP status.
-function apiError(status, code, message) {
-  return Object.assign(new Error(message), { status, code });
-}
+async function request(method, path, { body, auth = true, query } = {}) {
+  const url = new URL(path, window.location.origin);
+  if (query && typeof query === 'object') {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
 
-function copy(value) {
-  return structuredClone(value);
-}
-
-function lowestPrice(event) {
-  return Math.min(...event.tiers.map((t) => t.priceCents));
-}
-
-function seatsLeft(event) {
-  return event.tiers.reduce((sum, t) => sum + t.seatsLeft, 0);
-}
-
-// GET /api/events -> { events: [...] }
-export async function listEvents({ q = '', city = '', maxPriceCents, onlyAvailable = false, sort = 'date' } = {}) {
-  await wait();
-  const needle = q.trim().toLowerCase();
-  let result = events.filter((e) => e.status === 'published');
-  if (needle) result = result.filter((e) => `${e.title} ${e.venue}`.toLowerCase().includes(needle));
-  if (city) result = result.filter((e) => e.city.toLowerCase() === city.toLowerCase());
-  if (Number.isFinite(maxPriceCents)) result = result.filter((e) => lowestPrice(e) <= maxPriceCents);
-  if (onlyAvailable) result = result.filter((e) => seatsLeft(e) > 0);
-
-  const sorters = {
-    date: (a, b) => a.startsAt.localeCompare(b.startsAt),
-    price: (a, b) => lowestPrice(a) - lowestPrice(b),
-    availability: (a, b) => seatsLeft(b) - seatsLeft(a),
+  const headers = {
+    Accept: 'application/json',
   };
-  result = [...result].sort(sorters[sort] ?? sorters.date);
-  return { events: copy(result) };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (auth) {
+    const token = getToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  let response;
+  try {
+    response = await fetch(url.toString(), {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw createApiError(0, 'NETWORK_ERROR', 'Network error while contacting the server');
+  }
+
+  let payload = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok) {
+    const code = payload?.error?.code || 'HTTP_ERROR';
+    const message = payload?.error?.message || response.statusText || 'Request failed';
+    if (code === 'UNAUTHENTICATED' && auth) {
+      clearSession();
+    }
+    throw createApiError(response.status, code, message);
+  }
+
+  return payload;
 }
 
-// GET /api/events/:id -> the event with its tiers
-export async function getEvent(id) {
-  await wait();
-  const event = events.find((e) => e.id === id && e.status === 'published');
-  if (!event) throw apiError(404, 'NOT_FOUND', 'No such event');
-  return copy(event);
+// --- Auth ---
+export function signup({ name, email, password, role }) {
+  return request('POST', '/api/auth/signup', {
+    body: { name, email, password, role },
+    auth: false,
+  });
 }
 
-// POST /api/bookings -> a pending booking
-export async function createBooking({ tierId, quantity }) {
-  await wait();
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-    throw apiError(400, 'VALIDATION', 'Quantity must be a whole number from 1 to 10');
-  }
-  const event = events.find((e) => e.tiers.some((t) => t.id === tierId));
-  const tier = event?.tiers.find((t) => t.id === tierId);
-  if (!tier) throw apiError(404, 'NOT_FOUND', 'No such ticket tier');
-  if (quantity > tier.seatsLeft) {
-    throw apiError(409, 'SOLD_OUT', `Only ${tier.seatsLeft} ticket(s) left in ${tier.name}`);
-  }
-  tier.sold += quantity;
-  tier.seatsLeft -= quantity;
-
-  bookingCounter += 1;
-  const booking = {
-    reference: `BK-${String(bookingCounter).padStart(4, '0')}`,
-    eventId: event.id,
-    tierId,
-    quantity,
-    amountCents: tier.priceCents * quantity,
-    status: 'pending',
-    holdUntil: new Date(Date.now() + HOLD_SECONDS * 1000).toISOString(), // the real API gets this in Build 8
-  };
-  bookings.set(booking.reference, booking);
-  return copy(booking);
+export function login({ email, password }) {
+  return request('POST', '/api/auth/login', {
+    body: { email, password },
+    auth: false,
+  });
 }
 
-// POST /api/bookings/:reference/pay. tok_success pays, anything else is declined.
-export async function pay(reference, paymentToken) {
-  await wait();
-  const booking = bookings.get(reference);
-  if (!booking) throw apiError(404, 'NOT_FOUND', 'No such booking');
-  if (booking.status === 'paid') return copy(booking);
-  if (paymentToken !== SUCCESS_TOKEN) {
-    // The booking stays pending, so the user can try again.
-    throw apiError(402, 'PAYMENT_DECLINED', 'Card declined');
+export async function getMe() {
+  const me = await request('GET', '/api/auth/me');
+  if (me) {
+    setCurrentUser(me);
   }
-  booking.status = 'paid';
-  return copy(booking);
+  return me;
+}
+
+// --- Public & Event Discovery ---
+export function listEvents({ q = '', city = '', maxPriceCents, onlyAvailable = false, sort = 'date', limit, offset } = {}) {
+  return request('GET', '/api/events', {
+    auth: false,
+    query: {
+      q,
+      city,
+      maxPriceCents,
+      onlyAvailable: onlyAvailable ? 'true' : undefined,
+      sort,
+      limit,
+      offset,
+    },
+  });
+}
+
+export function getEvent(id) {
+  return request('GET', `/api/events/${encodeURIComponent(id)}`, { auth: true });
+}
+
+// --- Organizer (S02, S03, S04) ---
+export function listMyEvents() {
+  return request('GET', '/api/my/events');
+}
+
+export function createEvent({ title, city, venue, startsAt }) {
+  return request('POST', '/api/events', {
+    body: { title, city, venue, startsAt },
+  });
+}
+
+export function addTier(eventId, { name, priceCents, capacity }) {
+  return request('POST', `/api/events/${encodeURIComponent(eventId)}/tiers`, {
+    body: { name, priceCents, capacity },
+  });
+}
+
+export function publishEvent(eventId) {
+  return request('POST', `/api/events/${encodeURIComponent(eventId)}/publish`);
+}
+
+export function unpublishEvent(eventId) {
+  return request('POST', `/api/events/${encodeURIComponent(eventId)}/unpublish`);
+}
+
+// --- Attendee Bookings (S06, S07, S13) ---
+export function createBooking({ tierId, quantity }) {
+  return request('POST', '/api/bookings', {
+    body: { tierId, quantity },
+  });
+}
+
+export function listMyBookings() {
+  return request('GET', '/api/bookings');
+}
+
+export function getBooking(reference) {
+  return request('GET', `/api/bookings/${encodeURIComponent(reference)}`);
+}
+
+export function pay(reference, paymentToken) {
+  return request('POST', `/api/bookings/${encodeURIComponent(reference)}/pay`, {
+    body: { paymentToken },
+  });
+}
+
+export function cancelBooking(reference) {
+  return request('POST', `/api/bookings/${encodeURIComponent(reference)}/cancel`);
 }

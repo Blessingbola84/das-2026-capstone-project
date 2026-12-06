@@ -76,4 +76,10 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - Updated oversell.test.js to use the current service and repossitory methods and ensured SqLite repository connections close cleanly in finally blocks; node --test test/oversell.test.js passed with zero errors
 
 
+## Build 7 — Authentication Flow, Role/Ownership Guards, UI Integration & Verification
+
+### Summary of Changes
+* **Frontend Authentication & Page Navigation:** Integrated session and API helpers (`public/js/session.js`, `public/js/api.js`) across the static UI pages (`public/index.html`, `public/login.html`, `public/tickets.html`, `public/organizer.html`, and `public/event.html`) and configured layout centering (`max-width: 960px; margin: 0 auto;`) on `.site-header` and `main`.
+* **Authorization & Ownership Enforcement:** Verified role-based guards (`attendee` vs. `organizer`) and resource ownership checks across auth, event, and booking services so actions require valid credentials, matching roles, and resource ownership.
+* **Integration Test Coverage:** Added `test/authz.test.js` alongside existing suites (`test/api.test.js`, `test/eventSearch.test.js`, etc.) under `node --test`.
 

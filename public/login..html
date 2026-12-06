@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log in or Sign up | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav>
+        <a href="/">Events</a>
+        <a href="/tickets.html">My tickets</a>
+        <a href="/organizer.html">Organizer</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Account</h1>
+      <p id="status" role="status" class="status"></p>
+      <div id="session-banner" class="card" hidden></div>
+
+      <section aria-labelledby="login-heading">
+        <h2 id="login-heading">Log in</h2>
+        <form id="login-form" class="form">
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input id="login-email" name="email" type="email" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="primary">Log in</button>
+        </form>
+      </section>
+
+      <section aria-labelledby="signup-heading">
+        <h2 id="signup-heading">Sign up</h2>
+        <form id="signup-form" class="form">
+          <div class="field">
+            <label for="signup-name">Name</label>
+            <input id="signup-name" name="name" type="text" required autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="signup-email">Email</label>
+            <input id="signup-email" name="email" type="email" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="signup-password">Password (at least 8 characters)</label>
+            <input id="signup-password" name="password" type="password" minlength="8" maxlength="200" required autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="signup-role">Role</label>
+            <select id="signup-role" name="role">
+              <option value="attendee">Attendee</option>
+              <option value="organizer">Organizer</option>
+              <option value="staff">Staff</option>
+            </select>
+          </div>
+          <button type="submit" class="primary">Create account</button>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="/js/pages/login.js"></script>
+  </body>
+</html>
