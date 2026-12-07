@@ -82,7 +82,7 @@ for (const [name, makeRepository] of Object.entries(REPOSITORIES)) {
       return result.body;
     }
 
-    async function publishedEventWithTier(tier, event) {
+    async function publishedEventWithTier(tier = {}, event = {}) {
       const created = await createEvent(event);
       const added = await addTier(created.id, tier);
       assert.equal((await call('POST', `/api/events/${created.id}/publish`, { user: ORGANIZER })).status, 200);
@@ -351,7 +351,10 @@ for (const [name, makeRepository] of Object.entries(REPOSITORIES)) {
         const slowGateway = createMockPaymentGateway({ delayMs: 20 });
         await new Promise((resolve) => server.close(resolve));
         server = createTicketingServer({ repository: makeRepository(), paymentGateway: slowGateway, authSecret: SECRET });
-        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        await new Promise((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(0, '127.0.0.1', resolve);
+        });
         baseUrl = `http://127.0.0.1:${server.address().port}`;
 
         const booking = await pendingBooking();

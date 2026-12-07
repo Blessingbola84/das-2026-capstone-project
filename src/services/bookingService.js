@@ -11,6 +11,7 @@ import { DomainError } from '../domain/errors.js';
 import { newId, referenceCode } from '../domain/ids.js';
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 import { requireActor } from './eventService.js';
+import { calculateRefund} from '../domain/refundPolicy.js';
 
 function toPublicBooking(booking) {
   const { id, userId, chargeId, ...visible } = booking;

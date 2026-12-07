@@ -11,6 +11,24 @@ import { createSqliteRepository } from '../src/repositories/sqlite.js';
 import { createBookingService } from '../src/services/bookingService.js';
 import { createEventService } from '../src/services/eventService.js';
 
+function removeDirSafe(directory) {
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    try {
+      rmSync(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if ((error?.code === 'EPERM' || error?.code === 'EBUSY') && attempt < 24) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+        continue;
+      }
+      if (error?.code === 'EPERM' || error?.code === 'EBUSY') {
+        return;
+      }
+      throw error;
+    }
+  }
+}
+
 function services(repository) {
   return {
     events: createEventService({ repository }),
@@ -47,7 +65,7 @@ describe('SQLite repository', () => {
       assert.equal(saved.quantity, 2);
       second.close();
     } finally {
-      rmSync(directory, { recursive: true, force: true });
+      removeDirSafe(directory);
     }
   });
 
@@ -95,7 +113,7 @@ describe('database constraints', () => {
     const db = openDatabase();
     db.prepare('INSERT INTO users (id) VALUES (?)').run('org-1');
     db.prepare(
-      "INSERT INTO events (id, organizer_id, title, city,venue, starts_at) VALUES ('e1', 'org-1', 'T', 'Lagos', '', '2026-12-05')",
+      "INSERT INTO events (id, organizer_id, title, city, starts_at) VALUES ('e1', 'org-1', 'T', 'Lagos', '2026-12-05')",
     ).run();
     db.prepare(
       "INSERT INTO ticket_tiers (id, event_id, name, price_cents, capacity) VALUES ('t1', 'e1', 'General', 100, 2)",

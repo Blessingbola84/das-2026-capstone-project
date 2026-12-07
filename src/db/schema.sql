@@ -37,10 +37,13 @@ CREATE TABLE IF NOT EXISTS bookings (
   amount_cents  INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents >= 0),
   status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
   charge_id     TEXT,
+  refund_amount_cents INTEGER,
+  refunded_at   TEXT,
   created_at    TEXT NOT NULL,
   paid_at       TEXT,
   cancelled_at  TEXT
 );
+
 
 CREATE INDEX IF NOT EXISTS ticket_tiers_event_id ON ticket_tiers (event_id);
 CREATE INDEX IF NOT EXISTS bookings_tier_id ON bookings (tier_id);

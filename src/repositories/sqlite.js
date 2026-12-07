@@ -55,6 +55,8 @@ const toBooking = (row) =>
     amountCents: row.amount_cents,
     status: row.status,
     chargeId: row.charge_id,
+    refundAmountCents: row.refund_amount_cents,
+    refundedAt: row.refunded_at,
     createdAt: row.created_at,
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
@@ -110,6 +112,14 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     updateBooking: db.prepare(
       `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?
        WHERE reference = ?`,
+    ),
+    transitionBookingStatus: db.prepare(
+      `UPDATE bookings
+       SET status = ?,
+           cancelled_at = COALESCE(?, cancelled_at),
+           refunded_at = COALESCE(?, refunded_at),
+           refund_amount_cents = COALESCE(?, refund_amount_cents)
+       WHERE reference = ? AND status = ?`,
     ),
   };
 
@@ -213,6 +223,18 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.reference,
       );
       return findBooking(booking.reference);
+    },
+    async transitionBookingStatus(reference, expectedFrom, nextStatus, patch = {}) {
+      const changes = sql.transitionBookingStatus.run(
+        nextStatus,
+        patch.cancelledAt ?? null,
+        patch.refundedAt ?? null,
+        patch.refundAmountCents ?? null,
+        reference,
+        expectedFrom,
+      ).changes;
+      if (changes !== 1) return null;
+      return findBooking(reference);
     },
 
     close() {

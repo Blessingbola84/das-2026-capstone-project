@@ -9,8 +9,28 @@ import { createBookingService } from './services/bookingService.js';
 import { createEventService } from './services/eventService.js';
 import { createAuthService } from './services/authService.js';
 import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
+import { createClock} from './lib/clock.js';
+import { createWaitlistService } from './services/waitListService.js';
+import { createSeatService } from './services/seatService.js';
+import { createMaintenanceJob } from './jobs/maintenance.js';
 
 export { createAppServer };
+
+const clock = createClock();
+const waitlistService = createWaitListService ({ repository, now: () => clock.nowMs()});
+const seatService = createSeatService({ repository, waitlistService, now: () => clock.nowMs()});
+const bookingService = createBookingService({
+  repository,
+  paymentGateway,
+  seatService,
+  now: () => clock.now(),
+});
+const maintenanceJob = createMaintenanceJob({
+  repository,
+  seatService,
+  waitlistService,
+  now: () => clock.nowMs(),
+});
 
 // The one place where the layers are wired together. Tests call this too, and
 // can pass in their own repository or payment gateway. With no repository, it

@@ -39,8 +39,8 @@ function sendError(res, statusCode, code, message) {
 function mapDomainErrorStatus(code) {
   switch (code) {
     case 'UNAUTHENTICATED':
-    case 'INVALID_CREDENTIALS':
-      return 401;
+      case 'INVALID_CREDENTIALS':
+     
     case 'PAYMENT_DECLINED':
       return 402;
     case 'FORBIDDEN':
@@ -56,6 +56,15 @@ function mapDomainErrorStatus(code) {
     case 'NOT_SOLD_OUT':
     default:
       return 400;
+      case 'EVENT STARTED':
+      case 'BOOKING_EXPIRED':
+        case 'OFFER EXPIRED':
+          case 'ALREADY_ON_WAITLIST':
+      return 409;
+      case 'VALIDATION':
+        case 'NOT_SOLD_OUT':
+            return 400;
+    
   }
 }
 
