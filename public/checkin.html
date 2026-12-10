@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Staff Check-In | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav>
+        <a href="/">Events</a>
+        <a href="/tickets.html">My tickets</a>
+        <a href="/organizer.html">Organizer</a>
+        <a href="/checkin.html">Check-in</a>
+        <a href="/login.html">Account</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Door Check-In</h1>
+      <form id="checkin-form" class="checkin-form">
+        <div class="field">
+          <label for="eventId">Event ID (optional filter)</label>
+          <input id="eventId" name="eventId" type="text" placeholder="Leave blank for any event">
+        </div>
+        <div class="field">
+          <label for="token">Ticket QR / Token</label>
+          <input id="token" name="token" type="text" required placeholder="Paste or scan ticket token">
+        </div>
+        <button type="submit" class="primary">Verify &amp; Check In</button>
+      </form>
+      <p id="status" role="status" class="status"></p>
+      <pre id="result" class="checkin-result"></pre>
+    </main>
+    <script type="module" src="/js/pages/checkin.js"></script>
+  </body>
+</html>

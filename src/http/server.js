@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createAppServer } from './http/app.js';
 import { Router } from './http/router.js';
@@ -7,37 +8,33 @@ import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 import { createBookingService } from './services/bookingService.js';
 import { createEventService } from './services/eventService.js';
-import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
 import { createAuthService } from './services/authService.js';
-import { loadConfig } from './config.js';
-import { createApp } from './http/app.js';
+import { createCheckinService } from './services/checkinService.js';
+import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
 
-const config = loadConfig();
-const server = createApp({ publicDir: config.publicDir });
-
-server.listen(config.port, () => {
-  console.log(`Server listening on http://localhost:${config.port}`);
-});
-
-
-// The one place where the layers are wired together. Tests call this too, and
-// can pass in their own repository or payment gateway. With no repository, it
-// uses an empty SQLite database in memory.
 export function createTicketingServer({
   repository = createSqliteRepository(),
   paymentGateway = createMockPaymentGateway(),
-  // The secret that signs login tokens. Tests pass their own.
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'),
+  ticketSecret = process.env.TICKET_SIGNING_SECRET,
+  publicDir = path.resolve('public'),
+  now,
 } = {}) {
   const eventService = createEventService({ repository });
   const bookingService = createBookingService({ repository, paymentGateway });
   const authService = createAuthService({ repository, authSecret });
-  const router = registerApiRoutes(new Router(), { eventService, bookingService, authService, authSecret });
-  return createAppServer({ router });
+  const checkinService = createCheckinService({ repository, ticketSecret, now });
+  const router = registerApiRoutes(new Router(), {
+    eventService,
+    bookingService,
+    authService,
+    checkinService,
+    authSecret,
+    now,
+  });
+  return createAppServer({ router, publicDir });
 }
 
-
-// The real server keeps its data in a SQLite file, so it survives a restart.
 export function startServer(port = PORT, databasePath = DATABASE_PATH) {
   const repository = createSqliteRepository({ path: databasePath });
   const server = createTicketingServer({ repository });

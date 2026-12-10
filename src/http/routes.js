@@ -77,6 +77,10 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     body: await eventService.unpublishEvent(requireRole(request, 'organizer').id, params.id),
   }));
 
+  router.post('/api/auth/login', async ({ request, body }) => {loginRateLimit?.consume(request.socket?.remoteAddress || 'unknown');
+    return { status: 200, body: await authService.login(body) };
+  });
+
   // --- Bookings: attendees only, and only their own ---
   router.post('/api/bookings', async ({ request, body }) => ({
     status: 201,

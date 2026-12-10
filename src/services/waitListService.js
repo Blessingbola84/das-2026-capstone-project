@@ -2,7 +2,7 @@
 import { DomainError } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 
-export function createWaitlistService({
+export function createWaitListService({
   repository,
   offerDurationMs = 15 * 60 * 1000,
   now = () => Date.now(),

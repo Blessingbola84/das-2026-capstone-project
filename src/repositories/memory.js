@@ -28,10 +28,23 @@ export function createMemoryRepository() {
     async findUserById(id) {
       return copy(users.get(id));
     },
-
+async checkInBooking(reference, checkedInAt) {
+      const booking = bookings.get(reference);
+      if (!booking || booking.status !== 'paid') return null;
+      booking.status = 'checked_in';
+      booking.checkedInAt = checkedInAt;
+      return copy(booking);
+    },
     async insertEvent(event) {
       events.set(event.id, copy(event));
       return copy(event);
+    },
+    async checkInBooking(reference, checkedInAt) {
+      const booking = bookings.get(reference);
+      if (!booking || booking.status !== 'paid') return null;
+      booking.status = 'checked_in';
+      booking.checkedInAt = checkedInAt;
+      return copy(booking);
     },
     async findEvent(id) {
       return copy(events.get(id));

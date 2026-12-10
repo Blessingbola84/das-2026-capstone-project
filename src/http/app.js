@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DomainError } from '../domain/errors.js';
 import { Router } from './router.js';
+import { applySecurityHeaders } from './securityHeaders.js';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -19,6 +20,7 @@ const MIME_TYPES = {
 
 function sendJson(res, statusCode, payload) {
   if (res.headersSent || res.writableEnded) return;
+  applySecurityHeaders(res);
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -39,8 +41,8 @@ function sendError(res, statusCode, code, message) {
 function mapDomainErrorStatus(code) {
   switch (code) {
     case 'UNAUTHENTICATED':
-      case 'INVALID_CREDENTIALS':
-     
+    case 'INVALID_CREDENTIALS':
+      return 401;
     case 'PAYMENT_DECLINED':
       return 402;
     case 'FORBIDDEN':
@@ -51,20 +53,20 @@ function mapDomainErrorStatus(code) {
     case 'INVALID_STATE':
     case 'SOLD_OUT':
     case 'EMAIL_TAKEN':
+    case 'EVENT STARTED':
+    case 'BOOKING_EXPIRED':
+    case 'OFFER EXPIRED':
+    case 'ALREADY_ON_WAITLIST':
+    case 'DUPLICATE_SCAN':
       return 409;
+    case 'RATE_LIMITED':
+      return 429;
     case 'VALIDATION':
     case 'NOT_SOLD_OUT':
+    case 'INVALID_TICKET':
+    case 'WRONG_EVENT':
     default:
       return 400;
-      case 'EVENT STARTED':
-      case 'BOOKING_EXPIRED':
-        case 'OFFER EXPIRED':
-          case 'ALREADY_ON_WAITLIST':
-      return 409;
-      case 'VALIDATION':
-        case 'NOT_SOLD_OUT':
-            return 400;
-    
   }
 }
 
@@ -152,6 +154,7 @@ async function tryServeStatic(req, res, publicDir, pathname) {
 
   const ext = path.extname(resolved.filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  applySecurityHeaders(res);
   res.writeHead(200, {
     'Content-Type': contentType,
     'Content-Length': resolved.stat.size,
@@ -170,6 +173,7 @@ export function createApp({ router = new Router(), publicDir = path.resolve('pub
 
   return http.createServer(async (req, res) => {
     try {
+      applySecurityHeaders(res);
       const parsedUrl = new URL(req.url || '/', 'http://localhost');
       const pathname = parsedUrl.pathname;
 
@@ -222,10 +226,13 @@ export function createApp({ router = new Router(), publicDir = path.resolve('pub
         sendError(res, mapDomainErrorStatus(err.code), err.code, err.message);
         return;
       }
-      // Never leak internal details or stack traces to clients.
       sendError(res, 500, 'INTERNAL_ERROR', 'Internal server error');
     }
   });
 }
 
 export const createAppServer = createApp;
+
+    
+
+
