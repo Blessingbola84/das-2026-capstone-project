@@ -8,17 +8,22 @@ import { createSqliteRepository } from './repositories/sqlite.js';
 import { createBookingService } from './services/bookingService.js';
 import { createEventService } from './services/eventService.js';
 import { createAuthService } from './services/authService.js';
+import { createWaitListService } from './services/waitListService.js';
 import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
 import { createClock} from './lib/clock.js';
-import { createWaitlistService } from './services/waitListService.js';
 import { createSeatService } from './services/seatService.js';
 import { createMaintenanceJob } from './jobs/maintenance.js';
+import { createMemoryRepository } from './repositories/memory.js';
+
+
 
 export { createAppServer };
+const repository = createMemoryRepository();
 
 const clock = createClock();
 const waitlistService = createWaitListService ({ repository, now: () => clock.nowMs()});
 const seatService = createSeatService({ repository, waitlistService, now: () => clock.nowMs()});
+const paymentGateway = createMockPaymentGateway();
 const bookingService = createBookingService({
   repository,
   paymentGateway,

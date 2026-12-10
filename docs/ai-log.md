@@ -83,3 +83,15 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 * **Authorization & Ownership Enforcement:** Verified role-based guards (`attendee` vs. `organizer`) and resource ownership checks across auth, event, and booking services so actions require valid credentials, matching roles, and resource ownership.
 * **Integration Test Coverage:** Added `test/authz.test.js` alongside existing suites (`test/api.test.js`, `test/eventSearch.test.js`, etc.) under `node --test`.
 
+## Build 8:Refunds, Waitlist, Expiry and Real Test Suite
+* **What was asked:** Asked to implementor review the Build 8 refund policy rules, cancellation flow, time-limited waitlist offers, unpaid booking expiry, scheduled/clock-driven jobs, and tests using  controllable clock
+* **What came back:** Generated service/job logic, clock-driven helpers, and test cases covering cancellation , waitlist offers, and expiry.
+* **What was wrong wih it:**Specific review issues from Build 8 are not confirmed in my current notes-check 'git-log'/Build 8 differs ir writes 'nothing' if no difference were found during review
+* **What you changed:**updated Build 8 service, job and test files as needed during review and ran 'node --test' to verify the suite; confirm exact modified files in 'git show' or git diff main before committing.
+
+## Build 9: QR Check-in, CI and Security
+* **What you asked:**Asked to implement or stabilize Build 9 signed QR check-in, staff verification (rejecting forged or repeated scans), Security headers, rate limiting , CI workflow checks, and full acceptance/APIA/auth tst execution (src/server.js, src/services/waitlistservice, src/http/app.js, test/auth.test.js).
+* **What came back:**Produced the Build 9 server, service, HTTP error handling, and test suite structure, which initially hit a missing createwaitlistservice export , top-level repository / paymentgateway, wirirng errors in src/server.js and UNAUTHENTICATED / INVALID_CREDENTIALS/FORBIDDEN status codes mapping to 402 instead of 401 and 403 in src/http/app.js.
+* **What was wrong with it**src/services/waitlistservice.js had an unsaved createwaitlist export during testing, src/server.js referenced repository and paymentgateway without instatiating them at top level.
+* **What you changed:**Saved export function createwaitlistservice in src/services/waitlistservices.js, initiated repository and paymentgateway in src/server.js, updated src/http/app.js to return 401 for UNAUTHENTICATED and INVALID_CREDENTIALS and 403 for FORBIDDEN and verified that all 227 tests acress suites passed with npm test.   
+

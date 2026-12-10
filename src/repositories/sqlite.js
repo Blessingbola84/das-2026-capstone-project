@@ -60,6 +60,7 @@ const toBooking = (row) =>
     createdAt: row.created_at,
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
+    checkedInAt: row.checked_in_at,
   });
 
 export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
